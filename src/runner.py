@@ -11,6 +11,9 @@ from utils import WHITE, BLACK, EMPTY
 parser = argparse.ArgumentParser(description="Reversi")
 parser.add_argument("--ai-method", type=str, choices=["minimax", "alphabeta", "ucb1"], default="minimax")
 parser.add_argument("--max-iter", type=int, default=100)
+parser.add_argument("--log-search", action="store_true")
+parser.add_argument("--export-ab-tree", action="store_true")
+parser.add_argument("--export-dir", type=str, default="artifacts")
 args = parser.parse_args()
 
 pygame.init()
@@ -65,11 +68,25 @@ while True:
             if playWButton.collidepoint(mouse):
                 time.sleep(0.2)
                 user = WHITE
-                game = Game(user, args.ai_method, args.max_iter)
+                game = Game(
+                    user,
+                    args.ai_method,
+                    args.max_iter,
+                    log_enabled=args.log_search,
+                    export_ab_tree=args.export_ab_tree,
+                    export_dir=args.export_dir,
+                )
             elif playBButton.collidepoint(mouse):
                 time.sleep(0.2)
                 user = BLACK
-                game = Game(user, args.ai_method, args.max_iter)
+                game = Game(
+                    user,
+                    args.ai_method,
+                    args.max_iter,
+                    log_enabled=args.log_search,
+                    export_ab_tree=args.export_ab_tree,
+                    export_dir=args.export_dir,
+                )
     else:
         assert isinstance(game, Game)
         # Draw game board

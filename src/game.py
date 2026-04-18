@@ -6,13 +6,28 @@ import copy
 import time
 
 class Game:
-    def __init__(self, human : Player = BLACK, ai_method : str = 'minimax', max_iter : int = 100) -> None:
+    def __init__(
+        self,
+        human : Player = BLACK,
+        ai_method : str = 'minimax',
+        max_iter : int = 100,
+        log_enabled : bool = False,
+        export_ab_tree : bool = False,
+        export_dir : str = 'artifacts',
+    ) -> None:
         self.human: Player = human
         self.turn: Player = BLACK
         self.step = 0
         self._board = Board()
         self._over = False
-        self.agent = Agent(opposite(self.human), algorithm=ai_method, max_iter=max_iter)
+        self.agent = Agent(
+            opposite(self.human),
+            algorithm=ai_method,
+            max_iter=max_iter,
+            log_enabled=log_enabled,
+            export_ab_tree=export_ab_tree,
+            export_dir=export_dir,
+        )
 
     @property
     def board(self) -> List[List[Color]]:

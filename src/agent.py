@@ -3,9 +3,20 @@ from utils import opposite, make_state
 from typing import Tuple
 import math
 import random
+import time
+from tracer import build_tracer
 
 class Agent:
-    def __init__(self, color: Player, algorithm='minimax', max_iter=100):
+    def __init__(
+        self,
+        color: Player,
+        algorithm='minimax',
+        max_iter=100,
+        log_enabled=False,
+        export_ab_tree=False,
+        export_dir='artifacts',
+        tracer=None,
+    ):
         """
         Args:
             color (Player): AI 选择的颜色
@@ -18,6 +29,15 @@ class Agent:
         # variables for MCTS
         self.max_iter = max_iter
         self.history = {}
+        self.tracer = tracer or build_tracer(
+            log_enabled=log_enabled,
+            export_ab_tree=export_ab_tree,
+            export_dir=export_dir,
+        )
+
+    @property
+    def move_times(self):
+        return self.tracer.move_times
 
     def action(self, board: Board) -> Tuple[int, int]:
         """
@@ -26,8 +46,11 @@ class Agent:
         Returns:
             action: (x, y). AI决策的落子位置
         """
+        start_time = time.perf_counter()
         best_score = float('-inf')
         best_move = None
+        self.tracer.on_move_start(self.algorithm, board, self.color)
+        ab_root = self.tracer.start_alphabeta_trace(board, self.color)
 
         if self.algorithm == 'ucb1':
             # 记录根结点
@@ -45,7 +68,21 @@ class Agent:
             elif self.algorithm == 'alphabeta':
                 # 将已知的最好结果作为 alpha 值传下去，加速后续分支的剪枝
                 alpha_val = max(best_score, -1) if best_score != float('-inf') else -1
-                score = self.alphabeta(board.result(action, self.color), opposite(self.color), alpha=alpha_val, beta=1)
+                child_board = board.result(action, self.color)
+                child_id = self.tracer.add_alphabeta_child(
+                    ab_root,
+                    action,
+                    child_board,
+                    opposite(self.color),
+                    label=f"root action={action}",
+                )
+                score = self.alphabeta(
+                    child_board,
+                    opposite(self.color),
+                    alpha=alpha_val,
+                    beta=1,
+                    node_id=child_id,
+                )
             elif self.algorithm == 'ucb1':
                 # 根据历史信息计算行动的平均效用
                 score = self.ucb1(board, self.color, action, real=True)
@@ -62,6 +99,13 @@ class Agent:
 
         if best_move is None:
             raise ValueError
+        duration = time.perf_counter() - start_time
+        if self.algorithm == 'ucb1':
+            self.tracer.on_move_end(self.algorithm, board, self.color, best_move, best_score, duration)
+            self.tracer.on_mcts_timing(self.max_iter, duration)
+        else:
+            self.tracer.on_move_end(self.algorithm, board, self.color, best_move, best_score, duration)
+
         return best_move
 
     def minimax(self, board: Board, player: Player) -> int:
@@ -87,7 +131,14 @@ class Agent:
         else:
             return min(scores)
 
-    def alphabeta(self, board: Board, player: Player, alpha: int = -1, beta : int = 1) -> int:
+    def alphabeta(
+        self,
+        board: Board,
+        player: Player,
+        alpha: int = -1,
+        beta : int = 1,
+        node_id=None,
+    ) -> int:
         """
         Alpha-beta 剪枝
         Args:
@@ -99,6 +150,7 @@ class Agent:
         """
         if board.terminated():
             # 终止状态
+            self.tracer.update_alphabeta_node(node_id, board, player, value=board.utility(self.color))
             return board.utility(self.color)
         # 初始化回报v
         if player == self.color:
@@ -106,11 +158,24 @@ class Agent:
         else:
             v = beta
         # 枚举落子方式
-        for action in board.actions(player):
+        actions = board.actions(player)
+        for index, action in enumerate(actions):
+            child_board = board.result(action, player)
+            child_id = self.tracer.add_alphabeta_child(node_id, action, child_board, opposite(player))
             if player == self.color:
-                v = max(v, self.alphabeta(board.result(action, player), opposite(player), alpha, beta))
+                v = max(v, self.alphabeta(child_board, opposite(player), alpha, beta, child_id))
                 if v >= beta:
                     # 区间为空，剪枝
+                    self.tracer.record_alphabeta_prune(
+                        node_id,
+                        board,
+                        player,
+                        action,
+                        alpha,
+                        beta,
+                        v,
+                        actions[index + 1 :],
+                    )
                     break
                 # 更新区间
                 alpha = max(alpha, v)
@@ -122,10 +187,21 @@ class Agent:
                 Note:
                     请参考Max的情况的实现。
                 """
-                v = min(v, self.alphabeta(board.result(action, player), opposite(player), alpha, beta))
+                v = min(v, self.alphabeta(child_board, opposite(player), alpha, beta, child_id))
                 if v <= alpha:
+                    self.tracer.record_alphabeta_prune(
+                        node_id,
+                        board,
+                        player,
+                        action,
+                        alpha,
+                        beta,
+                        v,
+                        actions[index + 1 :],
+                    )
                     break
                 beta = min(beta, v)
+        self.tracer.update_alphabeta_node(node_id, board, player, value=v, alpha=alpha, beta=beta)
         return v
 
     def ucb1(self, board: Board, player: Player, action, real=False) -> float:
