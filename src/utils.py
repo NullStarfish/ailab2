@@ -82,7 +82,7 @@ class Board:
                         请参考竖直方向向上的检查的实现。
                     """
                     if not flag and j > 0 and self.board[i][j - 1] == opposite(player):
-                        for k in reversed(range(0, j-2)):
+                        for k in reversed(range(0, j - 1)):
                             if self.board[i][k] == player:
                                 ret.append((i, j))
                                 flag = True
@@ -156,7 +156,7 @@ class Board:
             for j in reversed(range(0, y - 1)):
                 if board[x][j] == player:
                     for j2 in range(j + 1, y):
-                        board[j2][x] = player
+                        board[x][j2] = player
                     break
                 elif board[x][j] == EMPTY:
                     break
@@ -253,6 +253,20 @@ def make_state(board: Board, player: Player):
 
 
 
+class RecordActionNode:
+    def __init__(self, score):
+        self.visits = 1
+        self.totalScore = score
+
+    def update(self, score: int):
+        self.visits += 1
+        self.totalScore += score
+
+    def average(self) -> float:
+        return self.totalScore / self.visits
+    
+    def times(self):
+        return self.visits
 
 class Record:
     """
@@ -279,8 +293,11 @@ class Record:
         Note:
             只需修改`self.actions`中的内容，注意判断`action`是否出现在`self.actions`中。
         """
-
-        raise NotImplementedError("请在实现完成后注释或删除此行")
+        self.n += 1
+        if action in self.actions:
+            self.actions[action].update(v)
+        else:
+            self.actions[action] = RecordActionNode(v)
 
     def average(self, action) -> float:
         """
@@ -297,7 +314,10 @@ class Record:
         Note:
             可从`self.actions`中查询相关信息，注意判断`action`是否出现在`self.actions`中。
         """
-        raise NotImplementedError("请在实现完成后注释或删除此行")
+        if action in self.actions:
+            return self.actions[action].average()
+        return 0
+        
 
     def times(self, action) -> int:
         """
@@ -314,4 +334,6 @@ class Record:
         Note:
             可从`self.actions`中查询相应信息，注意判断`action`是否出现在`self.actions`中。
         """
-        raise NotImplementedError("请在实现完成后注释或删除此行")
+        if action in self.actions:
+            return self.actions[action].times()
+        return 0

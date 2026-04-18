@@ -188,7 +188,11 @@ class Agent:
                 Note:
                     可以通过调用`self.ucb1(board, player, action)`来计算`action`对应的UCB1值
                 """
-                raise NotImplementedError("请在实现完成后注释或删除此行")
+                actions = board.actions(player)
+                action = max(actions, key=lambda a: self.ucb1(board, player, a))
+                new_board = board.result(action, player)
+                score = self.MCTS(new_board, opposite(player), rollout=False)
+
 
             # Backpropagation
             # 回溯更新历史信息
